@@ -10,6 +10,17 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import config
+
+EXPECTED_VERSION = "4.1"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
+    # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
+    import importlib
+    import sys
+    for _name in ("config", "dictseed", "fmt", "analysis", "outlook", "news", "datasrc", "gsheets_client", "store", "report",
+                  "notify", "pipeline", "prompt", "docx_report", "store_factory"):
+        if _name in sys.modules:
+            importlib.reload(sys.modules[_name])
+
 import docx_report
 import fmt
 import pipeline
@@ -47,6 +58,11 @@ WD = "月火水木金土日"
 def get_store():
     if os.environ.get("STOCK_APP_MEMORY"):          # 試験用（保存先を持たない）
         s = stmod.MemoryStore()
+        if os.environ.get("STOCK_APP_MEMORY") == "copy":      # 本番のデータの写し（読み取りだけ・画面確認用）
+            import sys
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests"))
+            import real_copy
+            real_copy.fill(s)
         if os.environ.get("STOCK_APP_MEMORY") == "demo":
             import sys
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests"))
@@ -69,7 +85,7 @@ def gate():
         return True
     st.markdown("### 週次株価レポート")
     x = st.text_input("合い言葉", type="password")
-    if st.button("入る", key="login"):
+    if st.button("ログイン", key="login"):
         if x == pw:
             st.session_state["authed"] = True
             st.rerun()
@@ -80,7 +96,7 @@ def gate():
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_cached(_store, stamp):
-    return stmod.load_reports(_store), stmod.load_provs(_store)
+    return stmod.load_reports(_store), stmod.load_provs(_store), [r for r in _store.read(config.SH_WEEKS) if r.get("week")]
 
 
 # ---------------- ポップアップ ----------------
@@ -101,8 +117,8 @@ def line(df, height=170):
     """縦軸を0から始めず、値の幅に合わせて表示する折れ線（銘柄ごとに色分け）。"""
     long = df.reset_index().melt(id_vars="index", var_name="銘柄", value_name="値")
     order = list(df.index)
-    ch = alt.Chart(long).mark_line(point=True, strokeWidth=2.5).encode(
-        x=alt.X("index:N", sort=order, title=None, axis=alt.Axis(labelAngle=0)),
+    ch = alt.Chart(long).mark_line(point=(len(order) <= 14), strokeWidth=2.5).encode(
+        x=alt.X("index:N", sort=order, title=None, axis=alt.Axis(labelAngle=0, labelOverlap="parity", labelLimit=60)),
         y=alt.Y("値:Q", scale=alt.Scale(zero=False), title=None),
         color=alt.Color("銘柄:N", scale=alt.Scale(domain=["オルカン", "ゴールド"], range=["#e5484d", "#f5c542"]),
                         legend=alt.Legend(orient="bottom", title=None)),
@@ -279,10 +295,11 @@ def week_note_label(row, now):
     return "なし" if str(now)[:19] > due[:19] else "待ち"
 
 
-def tab_weeks(store, finals, now):
-    rows = [r for r in store.read(config.SH_WEEKS) if r.get("week")]
+def tab_weeks(store, finals, week_rows, now):
+    rows = list(week_rows)
     if len(rows) < len(finals):                       # 過去の最終版の分を、自動で一覧に足す
         pipeline.backfill_weeks(store, now)
+        refresh()
         rows = [r for r in store.read(config.SH_WEEKS) if r.get("week")]
     if not rows:
         st.info("まだ、最終版が１つもありません。土曜 9:23 に、最初の最終版ができます。")
@@ -297,7 +314,7 @@ def tab_weeks(store, finals, now):
         except (TypeError, ValueError):
             return "―"
 
-    df = pd.DataFrame({"週": [fmt.md(r["week"]) + ("★" if r["high"] not in ("", "なし") else "") for r in rows],
+    df = pd.DataFrame({"週": [fmt.md(r["week"]).replace("月", "/").replace("日", "") + ("★" if r["high"] not in ("", "なし") else "") for r in rows],
                        "オルカン": [f(r["orukan_ret"]) for r in rows], "ゴールド": [f(r["gold_ret"]) for r in rows],
                        "予想": [r["result"] or "確認待ち" for r in rows], "補足": [week_note_label(r, now) for r in rows]})
     sel = st.dataframe(df, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", key="weeklist")
@@ -382,7 +399,8 @@ def tab_answers(final):
         return
     a = final["answers"]
     bt = a["backtest"]
-    with st.expander("この画面の読み方", expanded=False):
+    st.info("「当たり」が、「横ばい固定」「上昇固定」より高ければ、ルール判定に意味があります。低い間は、参考程度に見てください。")
+    with st.expander("この画面の読み方（くわしく）", expanded=False):
         st.markdown(
             "**この画面は、「このアプリの予想は信用できるのか」を確かめるためのものです。**\n\n"
             "- **上の表**は、アプリのルール判定を、過去の実際の値動きに当てはめたときに、何％当たったかの試験です。\n"
@@ -560,7 +578,7 @@ def main():
         return
     store = get_store()
     now = rpt.now_jst()
-    finals, provs = load_cached(store, st.session_state.get("stamp", 0))
+    finals, provs, week_rows = load_cached(store, st.session_state.get("stamp", 0))
     final = finals[-1][3] if finals else None
     prov = provs[-1][3] if provs else None
     cur = prov if prov and (final is None or prov["week"] > final["report_date"]) else final
@@ -571,10 +589,13 @@ def main():
     else:
         status = stmod.report_status(cur, now)
         fetched = cur.get("fetched_at") or cur["generated_at"]
-        when = ("%s曜日 %s 時点" % (cur["weekday"], fetched[11:16])) if cur["mode"] != "最終" else "%s 作成" % fetched[5:16].replace("-", "/")
-        st.markdown('<span class="chip %s">%s</span> <span class="sub">%s の週　%s　／　最終取得：%s</span>' % (
-            STATE_CLASS[status], status, fmt.md(cur.get("week") or cur["report_date"]), when, fetched[5:16].replace("-", "/")),
-            unsafe_allow_html=True)
+        when = ("最終取得 %s（%s）" % (fetched[5:16].replace("-", "/"), cur["weekday"])) if cur["mode"] != "最終" else "%s 作成" % fetched[5:16].replace("-", "/")
+        if cur["mode"] == "最終":
+            sub = "%s の週　%s" % (fmt.md(cur.get("week") or cur["report_date"]), when)
+        else:
+            sub = "%s の週　%s" % (fmt.md(cur.get("week") or cur["report_date"]), when)
+        st.markdown('<span class="chip %s">%s</span> <span class="sub">%s</span>' % (STATE_CLASS[status], status, sub),
+                    unsafe_allow_html=True)
         if cur["mode"] == "最終" and not cur.get("claude_note"):
             due = cur.get("note_due") or rpt.note_due_for(cur["report_date"])
             if str(now)[:19] <= due[:19]:
@@ -600,7 +621,7 @@ def main():
         else:
             st.write("―")
     with tabs[3]:
-        tab_weeks(store, finals, now)
+        tab_weeks(store, finals, week_rows, now)
     with tabs[4]:
         tab_answers(final)
     with tabs[5]:

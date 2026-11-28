@@ -5,3 +5,5 @@ requests
 pycryptodome
 python-docx
 matplotlib
+
+# 2026-11-29 再起動用の印（この行を変えると、Streamlit Cloudが部品を入れ直して、アプリを再起動する）
