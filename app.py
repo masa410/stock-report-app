@@ -355,15 +355,33 @@ def week_detail(store, rep, row, now):
     if not daily_chart(rep, 150):
         st.caption("この週は、日々の記録がありません（毎日の更新を始める前の週です）。")
     st.markdown("**③ その週の主なニュース（確定）**")
-    cs = shown_clusters(rep)[:5]
-    for c in cs:
-        news_card(c)
-    if not cs:
+    cs = shown_clusters(rep)
+    n = rep.get("news") or {}
+    if cs:
+        st.caption("この週の話題は %d件。そのうち、配信元の多さと、値動きへの影響の大きさが目立つ上位 %d件を、分類別に残しています。" % (
+            n.get("n_topics", len(cs)), len(cs)))
+        groups = {}
+        for c in cs:
+            groups.setdefault((c["categories"] or ["未分類"])[0], []).append(c)
+        for cat, items in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            with st.expander("%s（%d件）" % (cat, len(items)), expanded=(len(groups) == 1)):
+                for c in items:
+                    news_card(c)
+    else:
         st.caption("主なニュースはありません。")
     st.markdown("**④ 見通しと答え合わせ**")
-    for r in rep["assets"]["orukan"].get("outlook", {}).get("rows", []):
-        st.caption("オルカン %s：%s %d%%" % (r["label"], r["judgment"], max(r["probs"])))
-    st.caption("来週の見通しの結果：" + (row.get("result") or "確認待ち"))
+    names = {"orukan": "オルカン", "gold": "ゴールド"}
+    asset = st.radio("銘柄", list(names), format_func=lambda k: names[k], horizontal=True, label_visibility="collapsed",
+                     key="wk_asset_" + week)
+    results = {r["horizon"]: r for r in store.read(config.SH_FORECAST)
+               if r.get("report_week") == week and r.get("asset") == asset}
+    for r in rep["assets"][asset].get("outlook", {}).get("rows", []):
+        res = results.get(r["key"])
+        if res and res.get("status") == "確認済み":
+            tail = "　→　結果 %s（%s）%s" % (fmt.pct(float(res["actual_return"])), res["actual_label"], res["hit"])
+        else:
+            tail = "　→　確認待ち（%s）" % (str(res["target"])[:10] if res else "―")
+        st.caption("%s：%s %d%%%s" % (r["label"], r["judgment"], max(r["probs"]), tail))
     st.markdown("**⑤ Claudeの補足**")
     note = rep.get("claude_note")
     if note:
