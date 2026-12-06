@@ -110,6 +110,17 @@ def update_week_results(store):
             store.update(config.SH_WEEKS, i, dict(r, result=done[r["week"]]))
 
 
+def backfill_rule_version(store):
+    """ルールの版の列がなかった頃の予想（空欄）に、初版の印を入れる。戻り値: 直した行数。"""
+    first = config.RULE_HISTORY[0][0]
+    n = 0
+    for i, r in enumerate(store.read(config.SH_FORECAST)):
+        if not r.get("rule_version"):
+            store.update(config.SH_FORECAST, i, dict(r, rule_version=first))
+            n += 1
+    return n
+
+
 def backfill_weeks(store, now=None):
     """最終版はあるのに、週一覧に行がない週（この機能を入れる前の週）を、自動で埋める。戻り値: 足した行数。"""
     have = {r["week"] for r in store.read(config.SH_WEEKS)}
@@ -155,6 +166,7 @@ def run_provisional(store, market, now, fresh=(), problems=None):
 def run_daily(store, market, now, fresh=(), problems=None, sender=None):
     """毎日の更新（朝・夕）。戻り値: {"kind", "added", "report", "alerts"}"""
     backfill_weeks(store, now)
+    backfill_rule_version(store)
     added = collect_headlines(store, fresh, now)
     kind = rpt.run_kind(now)
     out = {"kind": kind, "added": added, "report": None, "alerts": []}

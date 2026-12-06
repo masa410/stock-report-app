@@ -27,6 +27,24 @@ RULE_DRIFT = {                                                              # �
 RULE_K = 0.3          # 点数を確率に変える強さ
 NEWS_WEIGHT = 0.5     # ニュース点数（−2〜+2）の重み
 
+
+def rule_fingerprint():
+    """ルールの目盛りの指紋。目盛りを変えたら値が変わる（変えたのに版を上げ忘れると、試験が失敗する）。"""
+    import hashlib
+    import json
+    body = json.dumps([RULE_SCALE, RULE_FLAT, RULE_DRIFT, RULE_K, NEWS_WEIGHT, [(h["key"], h["band"]) for h in HORIZONS]],
+                      sort_keys=True)
+    return hashlib.sha1(body.encode("utf-8")).hexdigest()[:10]
+
+
+# ルールの版の履歴（新しい版が下）。予想の記録には、その時点の版が入る。
+# ルールの目盛り（上の RULE_* ・ NEWS_WEIGHT ・ HORIZONS の band）を変えるときは、必ず、版を上げて、ここに1行足す。
+# 版が変わると、過去の成績を、同じ物差しでは比べられないため、版ごとに分けて見る。
+RULE_HISTORY = [
+    ("1.0", "2026-11-21", "初版（過去統計＋ルール判定＋ニュース層）", "ec020551c1"),
+]
+RULE_VERSION = RULE_HISTORY[-1][0]
+
 LABELS = ["上昇優勢", "横ばい", "下落優勢"]
 
 # データ取得

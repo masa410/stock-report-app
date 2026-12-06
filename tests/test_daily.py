@@ -115,6 +115,30 @@ class TestSkipIfDone(unittest.TestCase):
         self.assertIsNotNone(self._run(s, skip=False))      # 外部起動・手動なら、やり直す（補足は引き継ぐ）
 
 
+class TestRuleVersion(unittest.TestCase):
+    def test_fingerprint_matches_the_recorded_version(self):
+        """ルールの目盛りを変えたのに、版を上げ忘れると、ここで失敗する（config.RULE_HISTORY に1行足す）。"""
+        self.assertEqual(config.rule_fingerprint(), config.RULE_HISTORY[-1][3])
+        self.assertEqual(config.RULE_VERSION, config.RULE_HISTORY[-1][0])
+
+    def test_new_forecasts_carry_the_version(self):
+        s = st.MemoryStore()
+        pipeline.run_report(s, synth_market(end="2026-11-13"), dt.date(2026, 11, 14), ITEMS)
+        rows = s.read(config.SH_FORECAST)
+        self.assertTrue(rows)
+        self.assertTrue(all(r["rule_version"] == config.RULE_VERSION for r in rows))
+
+    def test_backfill_marks_old_rows_with_the_first_version(self):
+        s = st.MemoryStore()
+        pipeline.run_report(s, synth_market(end="2026-11-13"), dt.date(2026, 11, 14), ITEMS)
+        rows = s.read(config.SH_FORECAST)
+        for i, r in enumerate(rows):
+            s.update(config.SH_FORECAST, i, dict(r, rule_version=""))
+        self.assertEqual(pipeline.backfill_rule_version(s), len(rows))
+        self.assertTrue(all(r["rule_version"] == config.RULE_HISTORY[0][0] for r in s.read(config.SH_FORECAST)))
+        self.assertEqual(pipeline.backfill_rule_version(s), 0)
+
+
 class TestWeeksAndResults(unittest.TestCase):
     def test_week_rows_results_and_note_state(self):
         s = st.MemoryStore()

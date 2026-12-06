@@ -15,7 +15,7 @@ COLUMNS = {
                          ("target", "確認日"), ("judgment", "判定"), ("p_up", "上昇優勢%"), ("p_flat", "横ばい%"),
                          ("p_down", "下落優勢%"), ("base_price", "予想時の価格"), ("band", "横ばいの幅"),
                          ("status", "状態"), ("actual_return", "実際の騰落率"), ("actual_label", "実際の区分"),
-                         ("hit", "当たり外れ")],
+                         ("hit", "当たり外れ"), ("rule_version", "ルールの版")],
     config.SH_NEWS: [("fetched", "取得日"), ("published", "配信日時"), ("title", "見出し"), ("source", "配信元"),
                      ("link", "URL"), ("fetched_time", "取得時刻"), ("week", "週(土曜)"), ("run", "取得回")],
     config.SH_DICT: [("keyword", "語"), ("category", "分類"), ("score", "点"), ("scope", "対象"), ("added", "追加日")],
