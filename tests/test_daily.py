@@ -92,6 +92,29 @@ class TestDaily(unittest.TestCase):
         self.assertNotIn("先週の見出しＡ", titles)
 
 
+class TestSkipIfDone(unittest.TestCase):
+    """GitHubの定期実行（保険）が、外部起動のあとに遅れて動いても、作成済みの週はやり直さない。"""
+
+    def _run(self, s, skip):
+        import run_weekly
+        from unittest import mock
+        old = os.environ.get("SKIP_IF_DONE")
+        os.environ["SKIP_IF_DONE"] = "1" if skip else ""
+        try:
+            with mock.patch.object(run_weekly.datasrc, "load_market", return_value=(synth_market(end="2026-11-27"), [])),                     mock.patch.object(run_weekly.newsmod, "fetch_all_headlines", return_value=(ITEMS, [])),                     mock.patch.object(run_weekly.rpt, "now_jst", return_value=dt.datetime(2026, 11, 28, 17, 7)):
+                return run_weekly.main(s, dt.date(2026, 11, 28))
+        finally:
+            os.environ["SKIP_IF_DONE"] = old or ""
+
+    def test_skip_only_for_scheduled_backup(self):
+        s = st.MemoryStore()
+        self.assertIsNotNone(self._run(s, skip=True))       # まだ無ければ、保険の実行でも作る
+        n = len(s.read(config.SH_REPORT))
+        self.assertIsNone(self._run(s, skip=True))          # 作成済みなら、保険の実行は何もしない
+        self.assertEqual(len(s.read(config.SH_REPORT)), n)
+        self.assertIsNotNone(self._run(s, skip=False))      # 外部起動・手動なら、やり直す（補足は引き継ぐ）
+
+
 class TestWeeksAndResults(unittest.TestCase):
     def test_week_rows_results_and_note_state(self):
         s = st.MemoryStore()

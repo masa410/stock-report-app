@@ -579,6 +579,32 @@ def tab_run(cur, final, store, now):
         st.toast("設定を保存しました")
     st.caption("送信には、メール送信用の合鍵（GitHub Actionsの Secrets）が要ります。同じ内容は、二重には送りません。")
 
+    st.markdown("**自動実行の外部起動（合鍵の期限）**")
+    st.caption("朝夕と土曜の自動実行は、外部サービス（cron-job.org）から、GitHubの合鍵（トークン）で起動します。期限が切れると起動が止まり、GitHub側の定期実行（遅れることがあります）だけになります。")
+    exp_s = (s.get("起動用の合鍵の期限") or "").strip()
+    try:
+        exp = dt.date.fromisoformat(exp_s)
+    except ValueError:
+        exp = None
+    if exp is None:
+        st.info("合鍵の期限が、まだ入っていません。外部起動の設定が済んだら、下に期限を入れてください。")
+    else:
+        left = (exp - today).days
+        if left < 0:
+            st.error("合鍵の期限（%s）が切れています。新しい合鍵を作って、cron-job.orgへ入れ直してください。" % fmt.jp_date(exp_s))
+        elif left <= 30:
+            st.warning("合鍵の期限（%s）まで、あと %d日です。早めに新しい合鍵に替えてください。" % (fmt.jp_date(exp_s), left))
+        else:
+            st.success("合鍵の期限：%s（あと %d日）" % (fmt.jp_date(exp_s), left))
+    new_exp = st.date_input("合鍵の期限", value=exp or (today + dt.timedelta(days=365)), key="set_exp")
+    if st.button("期限を保存", key="set_exp_save"):
+        stmod.upsert(store, config.SH_SETTINGS, "item", {"item": "起動用の合鍵の期限", "value": str(new_exp),
+                                                      "desc": next((d for a, b, d in config.DEFAULT_SETTINGS if a == "起動用の合鍵の期限"), "")})
+        refresh()
+        st.toast("期限を保存しました")
+        st.rerun()
+    st.caption("合鍵を作り替えたら、この期限を書き換えます。作り替え方は、手順書「外部起動の設定と更新」にあります。")
+
     st.markdown("**Word**")
     if final:
         buf = io.BytesIO()
