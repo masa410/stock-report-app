@@ -190,7 +190,7 @@ def build_docx(report, path_or_buf):
         for dd, vo, vg in zip(dm["dates"], dm["orukan"], dm["gold"]):
             x = dt.date.fromisoformat(dd)
             rows.append(["%d/%d（%s）" % (x.month, x.day, "月火水木金土日"[x.weekday()]),
-                         ("%+.2f%%" % vo).replace("-", "−"), ("%+.2f%%" % vg).replace("-", "−")])
+                         fmt.day_pct(vo), fmt.day_pct(vg)])
         d.table(rows, [5.4, 6.0, 6.0], right_from=1)
 
     # ニュース

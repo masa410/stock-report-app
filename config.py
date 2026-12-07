@@ -1,7 +1,7 @@
 """設定・定数（ルールの目盛りはここだけで変える）。"""
 
 # 版の印。app.py の期待する版と違うとき（サーバーに古い部品が残っているとき）、app.py が部品を読み込み直す
-APP_VERSION = "4.3"
+APP_VERSION = "4.4"
 
 ASSETS = {
     "orukan": {"label": "オルカン", "full": "eMAXIS Slim 全世界株式", "unit": "円", "digits": 0},

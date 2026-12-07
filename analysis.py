@@ -128,7 +128,8 @@ def weekly_chart(orukan, gold, report_date, weeks=52):
 
 
 def daily_moves(orukan, gold, report_date):
-    """今週の日々の動き：先週金曜の終値を基準にした、日ごとの騰落（％）。"""
+    """今週の日々の動き：先週金曜の終値を基準にした、日ごとの騰落（％）。
+    その銘柄の最新の値より後の日は、まだ公表されていないので None（0％と区別する）。"""
     prev_o, end_o = week_bounds(orukan, report_date)
     prev_g, end_g = week_bounds(gold, report_date)
     if prev_o is None or prev_g is None:
@@ -140,6 +141,6 @@ def daily_moves(orukan, gold, report_date):
     base_g = float(gold[gold.index == prev_g].iloc[0])
     out = {"dates": [str(d.date()) for d in dates], "orukan": [], "gold": []}
     for d in dates:
-        out["orukan"].append(round((asof(orukan, d)[1] / base_o - 1.0) * 100, 2))
-        out["gold"].append(round((asof(gold, d)[1] / base_g - 1.0) * 100, 2))
+        out["orukan"].append(None if d > orukan.index[-1] else round((asof(orukan, d)[1] / base_o - 1.0) * 100, 2))
+        out["gold"].append(None if d > gold.index[-1] else round((asof(gold, d)[1] / base_g - 1.0) * 100, 2))
     return out

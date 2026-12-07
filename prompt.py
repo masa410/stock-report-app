@@ -54,7 +54,7 @@ def build_prompt(report):
         lines.append("■ 今週の日々の動き（先週金曜の終値を基準にした、その日までの騰落率）:")
         for dd, vo, vg in zip(dm["dates"], dm["orukan"], dm["gold"]):
             lines.append("  - %s（%s）: オルカン %s／ゴールド %s" % (fmt.md(dd), "月火水木金土日"[dt.date.fromisoformat(dd).weekday()],
-                                                           ("%+.2f%%" % vo).replace("-", "−"), ("%+.2f%%" % vg).replace("-", "−")))
+                                                           fmt.day_pct(vo), fmt.day_pct(vg)))
     n = report.get("news")
     if n:
         lines.append("■ 今週のニュース見出し（配信元数・分類つき）:")

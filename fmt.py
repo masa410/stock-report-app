@@ -73,3 +73,14 @@ def highs_lines(report):
 def disclaimer_range_note(report):
     return ("※過去最高値は、取得できる過去データの範囲（オルカン：%s〜、ゴールド：%s〜）での比較です。" % (
         report["history"]["orukan"][:7].replace("-", "年") + "月", report["history"]["gold"][:7].replace("-", "年") + "月"))
+
+
+def day_pct(v):
+    """日々の動きの1マス。値がまだ公表されていない日は「未公表」。"""
+    return "未公表" if v is None else ("%+.2f%%" % v).replace("-", "−")
+
+
+def week_unpublished(report, asset):
+    """今週の値が、1日分も公表されていないとき True。"""
+    values = (report.get("daily") or {}).get(asset) or []
+    return bool(values) and all(v is None for v in values)

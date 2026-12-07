@@ -60,7 +60,7 @@ def note_due_for(week):
 
 
 def _streak_text(series):
-    v = [0.0] + list(series)
+    v = [0.0] + [x for x in series if x is not None]
     ch = [v[i] - v[i - 1] for i in range(1, len(v))]
     if not ch or ch[-1] == 0:
         return ""
@@ -77,9 +77,12 @@ def _streak_text(series):
 def one_liner(assets, daily, usd):
     """今日のひとこと（暫定版の一番上）。"""
     o, g = assets["orukan"]["summary"], assets["gold"]["summary"]
-    t = "オルカンは今週ここまで %s" % fmt.pct(o["week_return"])
-    s = _streak_text(daily["orukan"]) if daily else ""
-    t += ("、" + s if s else "") + "。"
+    if fmt.week_unpublished({"daily": daily}, "orukan"):
+        t = "オルカンの今週分は、まだ公表されていません。"
+    else:
+        t = "オルカンは今週ここまで %s" % fmt.pct(o["week_return"])
+        s = _streak_text(daily["orukan"]) if daily else ""
+        t += ("、" + s if s else "") + "。"
     h = o["highs"]
     t += "最高値を更新しました。" if h["ath_update"] else "最高値まで、あと %s。" % fmt.pct(h["ath_remaining_pct"], signed=False)
     t += "\n"

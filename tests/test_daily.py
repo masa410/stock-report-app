@@ -7,6 +7,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import pandas as pd
+
 import config
 import news
 import notify
@@ -163,6 +165,36 @@ class TestBackupSkip(unittest.TestCase):
         self.assertIsNotNone(self._run(s, dt.datetime(2026, 12, 9, 0, 0), backup=True))       # 外部が止まって16時間超：代わりに集計
         rows = [r for r in s.read(config.SH_SETTINGS) if r["item"] == "最後の集計"]
         self.assertEqual([r["value"] for r in rows], ["2026-12-09 00:00:00"])                  # 行は1つだけ
+
+
+class TestUnpublished(unittest.TestCase):
+    """当日の基準価額がまだ出ていない日は、0％ではなく「未公表」。"""
+
+    def test_trailing_days_are_unpublished(self):
+        import analysis
+        import docx_report
+        import fmt
+        import io
+        import prompt
+        m = synth_market(end="2026-12-08")
+        full = analysis.daily_moves(m["orukan"].dropna(), m["gold"].dropna(), pd.Timestamp("2026-12-12"))
+        self.assertTrue(all(v is not None for v in full["orukan"] + full["gold"]))
+        m["orukan"] = m["orukan"].dropna()[:"2026-12-04"]                    # 今週分がまだ1日も出ていない
+        dm = analysis.daily_moves(m["orukan"], m["gold"].dropna(), pd.Timestamp("2026-12-12"))
+        self.assertEqual(dm["orukan"], [None, None])
+        self.assertEqual(dm["gold"], full["gold"])
+        self.assertEqual([fmt.day_pct(v) for v in (None, 0.0, -0.5)], ["未公表", "+0.00%", "−0.50%"])
+        rep = pipeline.run_provisional(st.MemoryStore(), m, dt.datetime(2026, 12, 8, 18, 13), ITEMS)
+        self.assertIn("オルカンの今週分は、まだ公表されていません。", rep["one_liner"])
+        self.assertIn("未公表", prompt.build_prompt(rep))
+        docx_report.build_docx(rep, io.BytesIO())                              # Wordも作れる
+
+    def test_only_the_last_day_unpublished(self):
+        import analysis
+        m = synth_market(end="2026-12-08")
+        dm = analysis.daily_moves(m["orukan"].dropna()[:"2026-12-07"], m["gold"].dropna(), pd.Timestamp("2026-12-12"))
+        self.assertIsNotNone(dm["orukan"][0])
+        self.assertIsNone(dm["orukan"][1])
 
 
 class TestWeeksAndResults(unittest.TestCase):

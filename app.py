@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "4.3"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "4.4"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -136,8 +136,9 @@ def daily_chart(report, height=170):
     if not dm or not dm.get("dates"):
         return False
     idx = ["先週金"] + [WD[dt.date.fromisoformat(d).weekday()] for d in dm["dates"]]
-    line(pd.DataFrame({"オルカン": [100.0] + [100 + v for v in dm["orukan"]],
-                       "ゴールド": [100.0] + [100 + v for v in dm["gold"]]}, index=idx), height)
+    line(pd.DataFrame({"オルカン": [100.0] + [None if v is None else 100 + v for v in dm["orukan"]],
+                       "ゴールド": [100.0] + [None if v is None else 100 + v for v in dm["gold"]]},
+                      index=idx, dtype=float), height)
     return True
 
 
@@ -145,8 +146,8 @@ def daily_table(report):
     dm = report.get("daily")
     if dm and dm.get("dates"):
         st.dataframe(pd.DataFrame({"": [_wd(d) for d in dm["dates"]],
-                                   "オルカン": [("%+.2f%%" % v).replace("-", "−") for v in dm["orukan"]],
-                                   "ゴールド": [("%+.2f%%" % v).replace("-", "−") for v in dm["gold"]]}),
+                                   "オルカン": [fmt.day_pct(v) for v in dm["orukan"]],
+                                   "ゴールド": [fmt.day_pct(v) for v in dm["gold"]]}),
                      hide_index=True, use_container_width=True)
 
 
@@ -186,7 +187,10 @@ def tab_week(report):
             if gh["ath_update"]:
                 highs_box(report)
         c1, c2 = st.columns(2)
-        c1.metric("オルカン（今週ここまで）", fmt.price(o["close"], ""), "%+.1f%%" % (o["week_return"] * 100))
+        if fmt.week_unpublished(report, "orukan"):
+            c1.metric("オルカン（今週分は未公表）", fmt.price(o["close"], ""))
+        else:
+            c1.metric("オルカン（今週ここまで）", fmt.price(o["close"], ""), "%+.1f%%" % (o["week_return"] * 100))
         c2.metric("ゴールド（円/g）", fmt.price(g["close"], ""), "%+.1f%%" % (g["week_return"] * 100))
         st.markdown("**今週の日々の動き**（先週金曜の終値を100）")
         daily_chart(report)
