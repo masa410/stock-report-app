@@ -28,4 +28,6 @@ jobs:
           SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
           NOTIFY_SMTP_USER: ${{ secrets.NOTIFY_SMTP_USER }}
           NOTIFY_SMTP_PASSWORD: ${{ secrets.NOTIFY_SMTP_PASSWORD }}
+          # GitHubの定期実行（保険）のときだけ、直近に集計があれば何もしない。外部起動や手動では、いつも集計する
+          SKIP_IF_FRESH: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: python run_daily.py

@@ -139,6 +139,32 @@ class TestRuleVersion(unittest.TestCase):
         self.assertEqual(pipeline.backfill_rule_version(s), 0)
 
 
+class TestBackupSkip(unittest.TestCase):
+    """GitHubの定期実行（保険）は、直近に集計があれば何もしない。止まっていれば代わりに集計する。"""
+
+    def _run(self, s, now, backup):
+        import run_daily
+        from unittest import mock
+        old = os.environ.get("SKIP_IF_FRESH")
+        os.environ["SKIP_IF_FRESH"] = "1" if backup else ""
+        try:
+            with mock.patch.object(run_daily.datasrc, "load_market", return_value=(synth_market(end="2026-12-04"), [])),                     mock.patch.object(run_daily.newsmod, "fetch_all_headlines", return_value=(ITEMS, [])):
+                return run_daily.main(s, now)
+        finally:
+            os.environ["SKIP_IF_FRESH"] = old or ""
+
+    def test_backup_runs_only_when_external_stopped(self):
+        s = st.MemoryStore()
+        self.assertIsNotNone(self._run(s, dt.datetime(2026, 12, 7, 18, 13), backup=True))     # 記録がなければ集計する
+        self.assertIsNone(self._run(s, dt.datetime(2026, 12, 8, 2, 49), backup=True))         # 8.6時間後：何もしない
+        self.assertIsNone(self._run(s, dt.datetime(2026, 12, 8, 7, 12), backup=True))         # 次の外部起動の直前でも何もしない
+        self.assertIsNotNone(self._run(s, dt.datetime(2026, 12, 8, 7, 13), backup=False))     # 外部起動・手動はいつも集計
+        self.assertIsNone(self._run(s, dt.datetime(2026, 12, 8, 12, 24), backup=True))
+        self.assertIsNotNone(self._run(s, dt.datetime(2026, 12, 9, 0, 0), backup=True))       # 外部が止まって16時間超：代わりに集計
+        rows = [r for r in s.read(config.SH_SETTINGS) if r["item"] == "最後の集計"]
+        self.assertEqual([r["value"] for r in rows], ["2026-12-09 00:00:00"])                  # 行は1つだけ
+
+
 class TestWeeksAndResults(unittest.TestCase):
     def test_week_rows_results_and_note_state(self):
         s = st.MemoryStore()
