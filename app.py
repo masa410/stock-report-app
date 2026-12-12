@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "4.4"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "4.5"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -486,11 +486,11 @@ def tab_note(final, store, now):
     components.html(_clip_buttons(text), height=200)
     pasted = st.text_area("貼り付け欄（Claudeの回答）", key="paste_area", height=120, label_visibility="collapsed",
                           placeholder="ここにClaudeの回答が入ります")
-    st.caption("依頼文には、その週の日々の動きと、日ごとのニュースの流れが入ります。")
+    st.caption("依頼文には、その週の日々の動きと、日ごとのニュースの流れが入ります。回答は黒い枠で返るので、枠の右上の「コピー」で写してください。")
     if st.button("③ 取り込む", key="import", type="primary") and pasted.strip():
         sections, cands = prompt.parse_note(pasted)
         if not sections:
-            st.session_state["pending"] = ("ng", "見出し（## で始まる行）が見つかりません。型どおりの回答か確認してください")
+            st.session_state["pending"] = ("ng", "見出し（「今週の動きの要因」など）が見つかりません。回答の枠の右上の「コピー」で写して、貼り直してください")
         else:
             rep = dict(final, claude_note={"sections": sections, "candidates": cands, "saved_at": str(rpt.now_jst())})
             stmod.save_report(store, week, "最終", final["generated_at"], rep)

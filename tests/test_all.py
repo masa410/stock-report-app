@@ -264,6 +264,26 @@ class TestPromptAndDocx(unittest.TestCase):
         self.assertIn("今週の総括", sec)
         self.assertEqual(cands, [("新工場", "企業業績", "上昇")])
 
+    def test_parse_note_survives_preamble_and_lost_marks(self):
+        heads = prompt.HEADINGS
+        body = "\n".join("## %s\n本文%d" % (h, i) for i, h in enumerate(heads[:6]))
+        wrapped = "今週の株価への影響を調べます。\n```markdown\n%s\n## 辞書への追加候補\n新工場|企業業績|上昇\n```\n以上です。" % body
+        sec, cands = prompt.parse_note(wrapped)
+        self.assertEqual(list(sec), heads[:6])
+        self.assertEqual(sec[heads[0]], "本文0")
+        self.assertEqual(cands, [("新工場", "企業業績", "上昇")])
+        bare = "調べます。\n今週の動きの要因（調べた結果）\n円安でした。\n**ニュースの信ぴょう性**\n確認できた\n4. 1か月～半年の見方\n横ばい。"
+        sec, _ = prompt.parse_note(bare)
+        self.assertEqual(list(sec), [heads[0], heads[1], heads[3]])
+        self.assertEqual(sec[heads[0]], "円安でした。")
+        sec, _ = prompt.parse_note("数年の見方は難しいです。\nよろしくお願いします。")      # 本文の文は見出しにしない
+        self.assertEqual(sec, {})
+
+    def test_prompt_demands_code_block_from_first_heading(self):
+        for h in prompt.HEADINGS:
+            self.assertIn("## " + h, prompt.FORMAT)
+        self.assertIn("```markdown\n## " + prompt.HEADINGS[0], prompt.FORMAT)
+
     def test_docx_plain(self):
         self.assertEqual(docx_report._plain("- **11/23（月）** 休場です。"), "・11/23（月） 休場です。")
 
