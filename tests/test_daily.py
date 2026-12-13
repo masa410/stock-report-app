@@ -128,7 +128,7 @@ class TestRuleVersion(unittest.TestCase):
         pipeline.run_report(s, synth_market(end="2026-11-13"), dt.date(2026, 11, 14), ITEMS)
         rows = s.read(config.SH_FORECAST)
         self.assertTrue(rows)
-        self.assertTrue(all(r["rule_version"] == config.RULE_VERSION for r in rows))
+        self.assertEqual({r["rule_version"] for r in rows}, {config.RULE_VERSION, config.SHADOW_VERSION})
 
     def test_backfill_marks_old_rows_with_the_first_version(self):
         s = st.MemoryStore()
@@ -195,6 +195,33 @@ class TestUnpublished(unittest.TestCase):
         dm = analysis.daily_moves(m["orukan"].dropna()[:"2026-12-07"], m["gold"].dropna(), pd.Timestamp("2026-12-12"))
         self.assertIsNotNone(dm["orukan"][0])
         self.assertIsNone(dm["orukan"][1])
+
+
+class TestShadowVersion(unittest.TestCase):
+    """版2.0は裏で記録するだけ。答え合わせ・週一覧・見通しには混ぜない。"""
+
+    def test_recorded_but_not_shown(self):
+        s = st.MemoryStore()
+        pipeline.run_report(s, synth_market(end="2026-11-13"), dt.date(2026, 11, 14), ITEMS)
+        rep = pipeline.run_report(s, synth_market(end="2026-11-20"), dt.date(2026, 11, 21), ITEMS)
+        rows = s.read(config.SH_FORECAST)
+        shadow = [r for r in rows if r["rule_version"] == config.SHADOW_VERSION]
+        self.assertEqual({r["horizon"] for r in shadow}, set(config.SHADOW_HORIZONS))
+        self.assertTrue(all(sum(int(r[k]) for k in ("p_up", "p_flat", "p_down")) == 100 for r in shadow))
+        self.assertTrue(any(r["status"] == "確認済み" for r in shadow))              # 答えは自動で入る
+        shown = [r for r in rows if rpt.is_shown(r)]
+        answers = rpt.answers_section(s, {})
+        self.assertEqual(answers["n_pending"], len([r for r in shown if r["status"] == "未確認"]))
+        self.assertEqual(len(answers["recent"]), min(8, len([r for r in shown if r["status"] == "確認済み"])))
+        week = {r["week"]: r for r in s.read(config.SH_WEEKS)}["2026-11-14"]
+        hit = next(r["hit"] for r in shown if (r["report_week"], r["asset"], r["horizon"]) == ("2026-11-14", "orukan", "1w"))
+        self.assertEqual(week["result"], hit)
+        table = rpt.compare_versions(rows)
+        self.assertEqual([(r["asset"], r["horizon"], r["n"]) for r in table], [("orukan", "1w", 1), ("gold", "1w", 1)])
+
+    def test_add_months(self):
+        self.assertEqual(rpt.add_months(dt.date(2027, 6, 12), 6), dt.date(2027, 12, 12))
+        self.assertEqual(rpt.add_months(dt.date(2027, 8, 31), 6), dt.date(2028, 2, 28))
 
 
 class TestWeeksAndResults(unittest.TestCase):

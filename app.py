@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "4.5"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "4.6"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -378,7 +378,7 @@ def week_detail(store, rep, row, now):
     asset = st.radio("銘柄", list(names), format_func=lambda k: names[k], horizontal=True, label_visibility="collapsed",
                      key="wk_asset_" + week)
     results = {r["horizon"]: r for r in store.read(config.SH_FORECAST)
-               if r.get("report_week") == week and r.get("asset") == asset}
+               if r.get("report_week") == week and r.get("asset") == asset and rpt.is_shown(r)}
     for r in rep["assets"][asset].get("outlook", {}).get("rows", []):
         res = results.get(r["key"])
         if res and res.get("status") == "確認済み":
@@ -621,6 +621,35 @@ def tab_run(cur, final, store, now):
 
 
 # ---------------- 本体 ----------------
+def review_box(store, now):
+    """半年ごとに、予想ルールの振り返り（1.0と2.0の比較）を促す。"""
+    today = now.date()
+    if str(today) < config.REVIEW_FIRST:
+        return
+    due = (stmod.get_settings(store).get("次の振り返り日") or "").strip() or config.REVIEW_FIRST
+    if str(today) < due[:10]:
+        return
+    st.warning("予想ルールの振り返りの時期です。Claudeに「株価アプリの予想ルール1.0と2.0を比べて」と声をかけてください。"
+               "（画面の判定は1.0、2.0は過去の割合をそのまま使う版で、裏で記録しています）")
+    with st.expander("これまでの当たり（両方の版の結果が出た分）"):
+        rows = rpt.compare_versions(store.read(config.SH_FORECAST))
+        if rows:
+            st.dataframe(pd.DataFrame([{"対象": config.ASSETS[r["asset"]]["label"].split("（")[0],
+                                        "期間": next(h["label"] for h in config.HORIZONS if h["key"] == r["horizon"]),
+                                        "件数": r["n"], "1.0": "%d%%" % round(r["shown"] * 100),
+                                        "2.0": "%d%%" % round(r["shadow"] * 100)} for r in rows]),
+                         hide_index=True, use_container_width=True)
+        else:
+            st.caption("両方の版の結果が出た予想は、まだありません。")
+        if st.button("振り返りを済ませた（半年後にまた知らせる）", key="review_done"):
+            next_day = today
+            next_day = rpt.add_months(next_day, config.REVIEW_MONTHS)
+            stmod.upsert(store, config.SH_SETTINGS, "item", {
+                "item": "次の振り返り日", "value": str(next_day),
+                "desc": next(d for a, _b, d in config.DEFAULT_SETTINGS if a == "次の振り返り日")})
+            st.rerun()
+
+
 def main():
     if not gate():
         return
@@ -632,6 +661,7 @@ def main():
     cur = prov if prov and (final is None or prov["week"] > final["report_date"]) else final
 
     st.markdown("### 週次レポート")
+    review_box(store, now)
     if cur is None:
         st.info("まだレポートがありません。「実行」タブで「今日の分を更新する」を押してください。")
     else:

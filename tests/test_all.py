@@ -190,12 +190,12 @@ class TestStoreAndPipeline(unittest.TestCase):
         rep = pipeline.run_report(s, m, dt.date(2026, 11, 22), news.parse_rss(RSS))     # 日曜 → 11/21付の最終版
         self.assertEqual(rep["mode"], "最終")
         self.assertEqual(rep["report_date"], "2026-11-21")
-        fr = s.read(config.SH_FORECAST)
+        fr = [r for r in s.read(config.SH_FORECAST) if rpt.is_shown(r)]         # 並行記録（2.0）は別に数える
         self.assertEqual(len(fr), 4 + 5)
         self.assertEqual(fr[0]["status"], "未確認")
         # 同じ週をやり直すと、前の予想は「差し替え」になる
         pipeline.run_report(s, m, dt.date(2026, 11, 22), [])
-        fr = s.read(config.SH_FORECAST)
+        fr = [r for r in s.read(config.SH_FORECAST) if rpt.is_shown(r)]
         self.assertEqual(sum(1 for r in fr if r["status"] == "差し替え"), 9)
         self.assertEqual(sum(1 for r in fr if r["status"] == "未確認"), 9)
         self.assertEqual(len(s.read(config.SH_PRICE)), 1)
@@ -221,7 +221,7 @@ class TestStoreAndPipeline(unittest.TestCase):
         for k in m2:
             m2[k] = pd.concat([m[k], m2[k][m2[k].index > m[k].index[-1]]])
         n = rpt.resolve_forecasts(s, m2)
-        self.assertEqual(n, 2)                                   # オルカン・ゴールドの「来週」だけ
+        self.assertEqual(n, 4)                                   # オルカン・ゴールドの「来週」だけ（1.0と2.0）
         done = [r for r in s.read(config.SH_FORECAST) if r["status"] == "確認済み"]
         self.assertTrue(all(r["hit"] in ("当たり", "外れ") for r in done))
         self.assertEqual(rpt.resolve_forecasts(s, m2), 0)        # 二重に処理しない

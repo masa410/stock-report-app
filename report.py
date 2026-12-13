@@ -127,6 +127,41 @@ def forecast_rows_from(report_week, as_of, assets_out, prices):
     return rows
 
 
+def shadow_rows_from(report_week, as_of, market, prices):
+    """並行記録の版（2.0）の予想。画面には出さず、見通し記録にだけ入れる。"""
+    assets = {a: {"outlook": {"rows": outlook.base_rate_rows(a, market[a].dropna())}} for a in ("orukan", "gold")}
+    return [dict(r, rule_version=config.SHADOW_VERSION) for r in forecast_rows_from(report_week, as_of, assets, prices)]
+
+
+def is_shown(row):
+    """画面・答え合わせに出す予想か（並行記録の版は出さない）。"""
+    return row.get("rule_version") != config.SHADOW_VERSION
+
+
+def compare_versions(rows):
+    """同じ週・対象・期間で、両方の版の結果が出たものだけを比べる。"""
+    done = {}
+    for r in rows:
+        if r.get("status") == "確認済み":
+            key = (r["report_week"], r["asset"], r["horizon"])
+            done.setdefault(key, {})["shadow" if not is_shown(r) else "shown"] = r["hit"] == "当たり"
+    out = {}
+    for (_week, asset, hkey), v in done.items():
+        if len(v) == 2:
+            d = out.setdefault((asset, hkey), [0, 0, 0])
+            d[0] += 1
+            d[1] += v["shown"]
+            d[2] += v["shadow"]
+    order = [h["key"] for h in config.HORIZONS]
+    return [{"asset": a, "horizon": h, "n": d[0], "shown": d[1] / d[0], "shadow": d[2] / d[0]}
+            for (a, h), d in sorted(out.items(), key=lambda kv: (kv[0][0] != "orukan", order.index(kv[0][1])))]
+
+
+def add_months(day, months):
+    y, m = divmod(day.month - 1 + months, 12)
+    return dt.date(day.year + y, m + 1, min(day.day, 28))
+
+
 def resolve_forecasts(store, market):
     """目標日が過ぎた予想に、実際の結果を書き込む。戻り値: 更新した件数。"""
     rows = store.read(config.SH_FORECAST)
@@ -153,7 +188,7 @@ def resolve_forecasts(store, market):
 
 
 def answers_section(store, backtests):
-    rows = store.read(config.SH_FORECAST)
+    rows = [r for r in store.read(config.SH_FORECAST) if is_shown(r)]
     done = [r for r in rows if r.get("status") == "確認済み"]
     pend = [r for r in rows if r.get("status") == "未確認"]
     hlabel = {h["key"]: h["label"] for h in config.HORIZONS}

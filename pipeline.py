@@ -104,7 +104,7 @@ def sync_week_row(store, report, now=None):
 def update_week_results(store):
     """答え合わせが済んだ「来週の見通し」の結果（当たり／外れ）を、週一覧に書く。"""
     done = {r["report_week"]: r["hit"] for r in store.read(config.SH_FORECAST)
-            if r["asset"] == "orukan" and r["horizon"] == "1w" and r["status"] == "確認済み"}
+            if r["asset"] == "orukan" and r["horizon"] == "1w" and r["status"] == "確認済み" and rpt.is_shown(r)}
     for i, r in enumerate(store.read(config.SH_WEEKS)):
         if r["week"] in done and r["result"] != done[r["week"]]:
             store.update(config.SH_WEEKS, i, dict(r, result=done[r["week"]]))
@@ -192,7 +192,7 @@ def run_report(store, market, today, fresh_headlines=(), problems=None, now=None
     for i, r in enumerate(old):          # 同じ週をやり直したときは、前の予想を「差し替え」にする
         if r["report_week"] == str(week) and r["status"] == "未確認":
             store.update(config.SH_FORECAST, i, dict(r, status="差し替え"))
-    store.append(config.SH_FORECAST, new_rows)
+    store.append(config.SH_FORECAST, new_rows + rpt.shadow_rows_from(week, as_of, market, prices))
     have = {r["date"] for r in store.read(config.SH_PRICE)}
     prow = rpt.price_row(market, as_of)
     if prow["date"] not in have:

@@ -115,6 +115,24 @@ def actual_label(ret, band):
     return "横ばい"
 
 
+def base_rate_rows(asset, s, step=5):
+    """版2.0：これまでの上昇・横ばい・下落の割合を、そのまま確率にする（過去5営業日おき）。"""
+    close = s.values
+    rows = []
+    for h in config.HORIZONS:
+        if asset not in h["assets"] or h["key"] not in config.SHADOW_HORIZONS:
+            continue
+        counts = [0, 0, 0]
+        for i in range(WARMUP, len(s) - h["days"], step):
+            counts[config.LABELS.index(actual_label(close[i + h["days"]] / close[i] - 1.0, h["band"]))] += 1
+        total = sum(counts)
+        if total < 20:
+            continue
+        probs = _round_pct([c / total for c in counts])
+        rows.append({"key": h["key"], "cal": h["cal"], "band": h["band"], "probs": probs, "judgment": label_of(probs)})
+    return rows
+
+
 def analog_stats(feat_df, hdays):
     """過去の同じ局面：特徴量が近い日を集め、その後 hdays 営業日の結果を数える。"""
     close = feat_df["close"]
