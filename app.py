@@ -11,24 +11,28 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "4.6"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "4.7"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
     import sys
     for _name in ("config", "dictseed", "fmt", "analysis", "outlook", "news", "datasrc", "gsheets_client", "store", "report",
-                  "notify", "pipeline", "prompt", "docx_report", "store_factory", "run_daily", "run_weekly"):
+                  "notify", "pipeline", "prompt", "login_token", "docx_report", "store_factory", "run_daily", "run_weekly"):
         if _name in sys.modules:
             importlib.reload(sys.modules[_name])
 
 import docx_report
 import fmt
+import login_token
 import pipeline
 import prompt
 import report as rpt
 import store as stmod
 
 st.set_page_config(page_title="週次株価レポート", page_icon="📈", layout="centered")
+
+_login_keeper = components.declare_component(
+    "login_keeper", path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "login_keeper"))
 
 st.markdown("""
 <style>
@@ -81,13 +85,28 @@ def gate():
         pw = st.secrets.get("app_password", "")
     except Exception:  # noqa: BLE001
         pw = ""
-    if not pw or st.session_state.get("authed"):
+    if not pw:
+        return True
+    try:
+        secret = str(st.secrets["gcp_service_account"]["private_key"])
+    except Exception:  # noqa: BLE001
+        secret = ""
+    # 毎回、同じ形で置く（形を変えると、接続を作り直したときに値が届かなくなる）
+    kept = _login_keeper(key="login_keeper", default="")
+    if not st.session_state.get("authed") and login_token.check(kept, pw, secret):
+        st.session_state["authed"] = True      # 接続が切れて作り直されても、合い言葉を聞き直さない
+    if st.session_state.get("authed"):
+        token = st.session_state.get("login_token")
+        if token:
+            components.html("<script>try{window.localStorage.setItem('stockLogin',%s)}catch(e){}</script>"
+                            % json.dumps(token), height=0)
         return True
     st.markdown("### 週次株価レポート")
     x = st.text_input("合い言葉", type="password")
     if st.button("ログイン", key="login"):
         if x == pw:
             st.session_state["authed"] = True
+            st.session_state["login_token"] = login_token.make(pw, secret)
             st.rerun()
         else:
             st.error("合い言葉が違います")
