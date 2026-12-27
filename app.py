@@ -3,6 +3,7 @@ import datetime as dt
 import io
 import json
 import os
+import time
 
 import altair as alt
 import pandas as pd
@@ -77,6 +78,12 @@ def get_store():
     return store_factory.from_streamlit_secrets(st.secrets)
 
 
+@st.cache_resource
+def _last_seen():
+    """{ログインの札: 最後に操作した時刻}。サーバーが動いている間だけ覚える。"""
+    return {}
+
+
 def gate():
     if os.environ.get("STOCK_APP_MEMORY"):          # 試験・画面確認用（ダミーのデータ）では、合い言葉を求めない
         return True
@@ -92,21 +99,24 @@ def gate():
     except Exception:  # noqa: BLE001
         secret = ""
     # 毎回、同じ形で置く（形を変えると、接続を作り直したときに値が届かなくなる）
-    kept = _login_keeper(key="login_keeper", default="")
-    if not st.session_state.get("authed") and login_token.check(kept, pw, secret):
-        st.session_state["authed"] = True      # 接続が切れて作り直されても、合い言葉を聞き直さない
-    if st.session_state.get("authed"):
-        token = st.session_state.get("login_token")
-        if token:
+    kept = str(_login_keeper(key="login_keeper", default="") or "").split("|")[0]
+    seen = _last_seen()
+    now = time.time()
+    for token in (st.session_state.get("login_token"), kept):
+        if login_token.check(token, pw, secret, now) and login_token.active(seen, token, now):
+            seen[token] = now               # 操作のたびに、30分を数え直す
+            st.session_state["login_token"] = token
             components.html("<script>try{window.localStorage.setItem('stockLogin',%s)}catch(e){}</script>"
                             % json.dumps(token), height=0)
-        return True
+            return True
+    st.session_state.pop("login_token", None)
     st.markdown("### 週次株価レポート")
     x = st.text_input("合い言葉", type="password")
     if st.button("ログイン", key="login"):
         if x == pw:
-            st.session_state["authed"] = True
-            st.session_state["login_token"] = login_token.make(pw, secret)
+            token = login_token.make(pw, secret)
+            seen[token] = time.time()
+            st.session_state["login_token"] = token
             st.rerun()
         else:
             st.error("合い言葉が違います")
@@ -528,17 +538,22 @@ def _clip_buttons(text):
 const T = %s;
 const m = document.getElementById('m');
 function say(x){m.textContent = x;}
+// アプリに「操作した」と知らせる（ログインを覚える30分を数え直すため）
+function touch(){try{window.localStorage.setItem('stockTouch', String(Date.now()));}catch(e){}}
 function legacyCopy(t){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
   let ok=false;try{ok=document.execCommand('copy');}catch(e){} document.body.removeChild(a);return ok;}
 document.getElementById('c').onclick = async () => {
+  touch();
   try { await navigator.clipboard.writeText(T); say('コピーしました。Claudeに貼り付けてください'); }
   catch(e){ say(legacyCopy(T) ? 'コピーしました。Claudeに貼り付けてください' : 'コピーできませんでした。共有ボタンを使ってください'); }
 };
 document.getElementById('s').onclick = async () => {
+  touch();
   if (navigator.share) { try { await navigator.share({text: T}); say('共有しました'); } catch(e){ say('共有を取りやめました'); } }
   else { say('この端末では共有が使えません。コピーを使ってください'); }
 };
 document.getElementById('p').onclick = async () => {
+  touch();
   try {
     const t = await navigator.clipboard.readText();
     const ta = window.parent.document.querySelector('textarea[aria-label="貼り付け欄（Claudeの回答）"]');

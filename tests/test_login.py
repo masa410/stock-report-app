@@ -14,12 +14,18 @@ class TestLoginToken(unittest.TestCase):
     def setUp(self):
         self.token = lt.make(PW, KEY, NOW)
 
+    def test_idle_time(self):
+        seen = {self.token: NOW}
+        self.assertTrue(lt.active(seen, self.token, NOW + lt.IDLE_MINUTES * 60))
+        self.assertFalse(lt.active(seen, self.token, NOW + lt.IDLE_MINUTES * 60 + 1))
+        self.assertFalse(lt.active({}, self.token, NOW))          # 覚えがない札は通さない
+
     def test_valid_within_hours(self):
         self.assertTrue(lt.check(self.token, PW, KEY, NOW))
-        self.assertTrue(lt.check(self.token, PW, KEY, NOW + lt.HOURS * 3600 - 1))
+        self.assertTrue(lt.check(self.token, PW, KEY, NOW + lt.MAX_HOURS * 3600 - 1))
 
     def test_expired(self):
-        self.assertFalse(lt.check(self.token, PW, KEY, NOW + lt.HOURS * 3600))
+        self.assertFalse(lt.check(self.token, PW, KEY, NOW + lt.MAX_HOURS * 3600))
 
     def test_password_or_key_changed(self):
         self.assertFalse(lt.check(self.token, "other", KEY, NOW))

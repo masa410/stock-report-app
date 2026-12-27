@@ -12,7 +12,11 @@ function send(type, data) {
 }
 function report() {
   var v = "";
-  try { v = window.localStorage.getItem(KEY) || ""; } catch (e) {}
+  try {
+    var t = window.localStorage.getItem(KEY) || "";
+    // 札と、最後にコピーなどを押した時刻。どちらかが変わると、アプリに届く
+    if (t) { v = t + "|" + (window.localStorage.getItem("stockTouch") || ""); }
+  } catch (e) {}
   if (v !== sent) { sent = v; send("streamlit:setComponentValue", {value: v, dataType: "json"}); }
 }
 var started = false;
@@ -20,7 +24,11 @@ window.addEventListener("message", function (e) {
   if (!e.data || e.data.type !== "streamlit:render") { return; }
   send("streamlit:setFrameHeight", {height: 0});
   report();
-  if (!started) { started = true; setInterval(report, 1000); }
+  if (!started) {
+    started = true;
+    setInterval(report, 1000);
+    window.addEventListener("storage", report);   // ほかの部品で押した操作を、すぐに届ける
+  }
 });
 send("streamlit:componentReady", {apiVersion: 1});
 </script>
