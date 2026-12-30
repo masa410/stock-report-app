@@ -168,6 +168,9 @@ def run_daily(store, market, now, fresh=(), problems=None, sender=None):
     backfill_weeks(store, now)
     backfill_rule_version(store)
     added = collect_headlines(store, fresh, now)
+    # 土曜に判定できなかった予想（休場の日など）は、毎日の更新で拾う
+    if rpt.resolve_forecasts(store, market, now.date()):
+        update_week_results(store)
     kind = rpt.run_kind(now)
     out = {"kind": kind, "added": added, "report": None, "alerts": []}
     if kind == "暫定":
@@ -183,7 +186,7 @@ def run_report(store, market, today, fresh_headlines=(), problems=None, now=None
     if mode == "暫定":
         return run_provisional(store, market, now or dt.datetime.combine(today, dt.time(18, 10)), fresh_headlines, problems)
     news_pack = make_news_pack(store, fresh_headlines, today, week)
-    rpt.resolve_forecasts(store, market)
+    rpt.resolve_forecasts(store, market, today)
     backtests = {a: outlook.backtest(a, market[a].dropna(), market) for a in ("orukan", "gold")}
     answers = rpt.answers_section(store, backtests)
     report, prices, as_of = rpt.build_report(market, news_pack, week, "最終", backtests, answers, problems)

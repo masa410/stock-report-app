@@ -162,8 +162,14 @@ def add_months(day, months):
     return dt.date(day.year + y, m + 1, min(day.day, 28))
 
 
-def resolve_forecasts(store, market):
-    """目標日が過ぎた予想に、実際の結果を書き込む。戻り値: 更新した件数。"""
+HOLIDAY_GAP_DAYS = 6          # 目標日が休みのとき、その何日前までの値なら判定に使うか
+
+
+def resolve_forecasts(store, market, today=None):
+    """目標日が過ぎた予想に、実際の結果を書き込む。戻り値: 更新した件数。
+
+    目標日が休場（クリスマス・年始など）だと、その日の値は出ない。today が目標日より後なら、
+    目標日の直前の値で判定する（値が古すぎる場合は、取得の不具合とみて、判定しない）。"""
     rows = store.read(config.SH_FORECAST)
     n = 0
     for i, r in enumerate(rows):
@@ -174,7 +180,9 @@ def resolve_forecasts(store, market):
             continue
         target = pd.Timestamp(r["target"])
         if s.index[-1] < target:
-            continue
+            over = today is not None and pd.Timestamp(today) > target
+            if not (over and (target - s.index[-1]).days <= HOLIDAY_GAP_DAYS):
+                continue
         _, v = analysis.asof(s, target)
         base = float(r["base_price"])
         ret = v / base - 1.0
