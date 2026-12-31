@@ -28,6 +28,21 @@ def jp_date(iso):
     return "%d年%d月%d日（%s）" % (d.year, d.month, d.day, "月火水木金土日"[d.weekday()])
 
 
+def day(d, year=False):
+    """12/25（金）のような短い日付。"""
+    s = "%d/%d（%s）" % (d.month, d.day, "月火水木金土日"[d.weekday()])
+    return "%d/%s" % (d.year, s) if year else s
+
+
+def forecast_period(base_iso, as_of_iso, cal_days):
+    """予想の期間（いつの値から、いつまで）。戻り値: (基準日の表示, 目標日の表示)。
+    base_iso はその銘柄の値の日付（休場だと as_of より前になる）。目標日は as_of から数える。"""
+    base = dt.date.fromisoformat(str(base_iso)[:10])
+    target = dt.date.fromisoformat(str(as_of_iso)[:10]) + dt.timedelta(days=cal_days)
+    year = cal_days > 31 and base.year != target.year
+    return day(base, year), day(target, year)
+
+
 def probs_text(p):
     return "上昇優勢%d%%・横ばい%d%%・下落優勢%d%%" % (p[0], p[1], p[2])
 

@@ -43,7 +43,7 @@ class TestAppStates(unittest.TestCase):
         self.assertIn("今日のひとこと", t)
         self.assertIn("今週の日々の動き", t)
         self.assertEqual(len(at.tabs), 7)
-        self.assertIn("先週（2026-11-21 の週）の最終版の見通しです", t)       # 見通しは先週の最終版のまま
+        self.assertIn("の最終版で作った予想です", t)       # 見通しは先週の最終版のまま
 
     def test_saturday_wait_for_note(self):
         at = run("wait", "2026-11-28 09:40:00")

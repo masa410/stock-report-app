@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "4.8"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "4.9"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -261,8 +261,9 @@ def tab_outlook(cur, final):
         if not final:
             st.info("最初の最終版（土曜 9:23）ができると、見通しが出ます。")
             return
-        st.info("先週（%s の週）の最終版の見通しです。次の更新は、土曜 9:23 です。" % final["report_date"])
     report = final if cur["mode"] != "最終" else cur
+    st.info("%s の値をもとに、%s の最終版で作った予想です。次の更新は、土曜 9:23 です。"
+            % (fmt.jp_date(report["as_of"]), fmt.md(report["report_date"])))
     names = {k: v["label"] for k, v in report["assets"].items()}
     asset = st.radio("銘柄", list(names), format_func=lambda k: names[k], horizontal=True, label_visibility="collapsed")
     o = report["assets"][asset]["outlook"]
@@ -273,7 +274,9 @@ def tab_outlook(cur, final):
         st.write("合計：%+.1f点" % o["total_score"])
     for r in o["rows"]:
         top = max(r["probs"])
-        with st.expander("%s　→　%s %d%%" % (r["label"], r["judgment"], top), expanded=(r["key"] == "1w")):
+        start, end = fmt.forecast_period(report["assets"][asset]["summary"]["date"], report["as_of"], r["cal"])
+        with st.expander("%s　%s → %s　%s %d%%" % (r["label"], start, end, r["judgment"], top), expanded=(r["key"] == "1w")):
+            st.caption("%s の値と比べて、%s にどうなるかの予想です（その日が休みなら、直前の値で判定します）。" % (start, end))
             st.markdown("**ルール判定（目安の確率）**")
             for lab, v in zip(config.LABELS, r["probs"]):
                 st.progress(v / 100, text="%s %d%%" % (lab, v))
