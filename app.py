@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "5.0"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "5.1"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -288,6 +288,114 @@ def tab_outlook(cur, final):
                     st.caption("日付が重なる件が多く、参考程度です。")
 
 
+# ---------------- このページの内容 ----------------
+PAGES = {
+    "今週": ("今週ここまでの値動き。", ["今日のひとこと", "価格", "日々の動き", "今の位置"]),
+    "見通し": ("この先の予想。", ["来週〜5年の予想", "判定の根拠", "3者の来週の予想（入力）　↓一番下"]),
+    "ニュース": ("今週の見出し。", ["分類ごとの主なニュース", "分類されなかった話題"]),
+    "週の一覧": ("週ごとの振り返り。", ["予想と結果の表", "値動きの比較", "選んだ週のまとめ"]),
+    "答え合わせ": ("予想は当たったか。", ["過去データでの試験", "実際の結果", "3者の成績　↓一番下"]),
+    "補足": ("Claudeの調査。", ["依頼文をコピー", "返答を貼る", "取り込む"]),
+    "実行": ("手動の操作と設定。", ["更新", "最終版", "通知", "合鍵の期限", "Word"]),
+}
+ASSET_SHORT = {"orukan": "株", "gold": "金"}
+
+
+def toc(name):
+    lead, items = PAGES[name]
+    with st.container(border=True):
+        st.markdown("**このページの内容**　" + lead + "\n\n" + "　".join("①②③④⑤"[i] + x for i, x in enumerate(items)))
+
+
+# ---------------- 3者の来週の予想 ----------------
+def three_input(final, store, now):
+    week = final["report_date"]
+    due = rpt.note_due_for(week)
+    is_open = rpt.three_open(week, now)
+    app = rpt.app_week_labels(final)
+    have = rpt.three_rows_for(store, week)
+    note = final.get("claude_note")
+    start, end = fmt.forecast_period(final["assets"]["orukan"]["summary"]["date"], final["as_of"], 7)
+    st.divider()
+    st.markdown("**3者の来週の予想**　%s → %s　横ばい＝±1%%以内" % (start, end))
+    if is_open:
+        st.info("入力できるのは、**土曜 9:23 〜 月曜 9:00** です（今回は **%s** まで。何度でも直せます）。\n\n"
+                "①「補足」で依頼文をコピー → ②Claudeの返答を取り込む → ③下で自分の予想を保存" % fmt.due_text(due))
+    else:
+        st.warning("締切（%s）を過ぎたので、この週の予想は変更できません。次の入力は、土曜 9:23 からです。" % fmt.due_text(due))
+    picks = {}
+    for asset in ("orukan", "gold"):
+        row = have.get(asset, {})
+        with st.container(border=True):
+            st.markdown("**%s**　アプリ：**%s**　／　Claude：**%s**" % (
+                final["assets"][asset]["label"].split("（")[0], app.get(asset, "―"), row.get("claude_label") or "予想なし"))
+            if row.get("claude_reason"):
+                st.caption("Claudeの理由：" + row["claude_reason"])
+            mine = row.get("my_label") or None
+            if is_open:
+                choices = ["上昇", "横ばい", "下落"]
+                picks[asset] = st.radio("自分の予想", choices, index=choices.index(mine) if mine in choices else None,
+                                        horizontal=True, key="mine_%s_%s" % (week, asset))
+            else:
+                st.markdown("自分の予想：**%s**" % (mine or "予想なし"))
+    if note and note["sections"].get("来週の予定と注目点"):
+        with st.expander("Claudeの「来週の予定と注目点」を見る"):
+            st.markdown(note["sections"]["来週の予定と注目点"])
+    saved = have.get("orukan", {})
+    if is_open:
+        memo = st.text_input("理由のメモ（任意）", value=saved.get("my_memo", ""), key="memo_" + week)
+        if saved.get("my_at"):
+            st.caption("保存済み：%s" % saved["my_at"][5:16].replace("-", "/"))
+        if st.button("自分の予想を保存", type="primary", key="save_mine"):
+            if not all(picks.values()):
+                st.session_state["pending"] = ("ng", "オルカンとゴールドの両方を選んでください")
+            else:
+                values = {a: {"my_label": v, "my_memo": memo.strip(), "my_at": str(now)[:19]} for a, v in picks.items()}
+                ok = rpt.save_three(store, final, rpt.now_jst(), values)
+                st.session_state["pending"] = ("ok", "自分の予想を保存しました") if ok else ("ng", "締切を過ぎたので、保存できません")
+            st.rerun()
+    elif saved.get("my_memo"):
+        st.caption("自分のメモ：" + saved["my_memo"])
+    st.caption("Claudeは、アプリの予想を見てから予想しています。")
+
+
+def three_results(store):
+    st.divider()
+    st.markdown("**3者の成績**（来週の予想。3者がそろった週だけ）")
+    table = rpt.three_table(store.read(config.SH_THREE), store.read(config.SH_FORECAST))
+    n, a, c, m = rpt.three_scores(table)
+    if n:
+        st.markdown("**アプリ %d/%d　／　Claude %d/%d　／　自分 %d/%d**" % (a, n, c, n, m, n))
+        st.caption("当たった数／件数。株と金を1件ずつ数えます。")
+    else:
+        st.caption("3者の結果がそろった週は、まだありません。")
+    if not table:
+        st.caption("記録は、「見通し」で自分の予想を保存するか、Claudeの返答を取り込むと始まります。")
+        return
+
+    def cell(r, k):
+        v = r[k]
+        if not v:
+            return "なし"
+        if not r["actual"]:
+            return v
+        return ("横" if v == "横ばい" else v[0]) + ("○" if v == r["actual"] else "×")
+
+    st.markdown("**毎週の記録**（新しい週が上。これまでの全部の週が残ります）")
+    st.caption("週＝結果が出る金曜日　／　株＝オルカン、金＝ゴールド　／　○当たり・×外れ　／　「待ち」は結果が出る前")
+    st.dataframe(pd.DataFrame([{"週": fmt.day(dt.date.fromisoformat(r["week"])).split("（")[0], "銘柄": ASSET_SHORT[r["asset"]],
+                                "実際": r["actual"] or "待ち", "アプリ": cell(r, "app"), "Claude": cell(r, "claude"),
+                                "自分": cell(r, "mine")} for r in table]), hide_index=True, use_container_width=True)
+    memos = []
+    for r in table:
+        if r["memo"] and (r["week"], r["memo"]) not in memos:
+            memos.append((r["week"], r["memo"]))
+    if memos:
+        with st.expander("自分のメモを振り返る"):
+            for week, memo in memos:
+                st.markdown("- **%sの週**：%s" % (fmt.md(week), memo))
+
+
 # ---------------- ニュース ----------------
 def tab_news(report, store):
     n = report.get("news")
@@ -499,7 +607,7 @@ def tab_note(final, store, now):
     st.caption("対象：%s の週の最終版" % fmt.md(week))
     if note:
         if stmod.note_late(final):
-            st.warning("期限後に取り込みました（期限：%s）。" % due[:10].replace("-", "/") + " 24:00")
+            st.warning("期限後に取り込みました（期限：%s）。" % fmt.due_text(due))
         else:
             st.success("補足は、%s に取り込み済みです。" % note["saved_at"][5:16].replace("-", "/"))
         for k, v in note["sections"].items():
@@ -515,9 +623,9 @@ def tab_note(final, store, now):
         st.markdown("**補足を入れ直す**")
     else:
         if str(now)[:19] <= due[:19]:
-            st.warning("補足の期限：%s（日）24:00　（過ぎても取り込めます。その場合は「期限後に取り込み」と表示します）" % fmt.md(due[:10]))
+            st.warning("補足の期限：%s　（過ぎても取り込めますが「期限後に取り込み」となり、Claudeの予想は数えません）" % fmt.due_text(due))
         else:
-            st.error("補足の期限（%s 24:00）を過ぎています。取り込むと「期限後に取り込み」と表示されます。" % fmt.md(due[:10]))
+            st.error("補足の期限（%s）を過ぎています。取り込むと「期限後に取り込み」と表示されます。" % fmt.due_text(due))
     st.markdown("**Claudeに補足を頼む（クリックだけ）**")
     text = prompt.build_prompt(final)
     components.html(_clip_buttons(text), height=200)
@@ -532,7 +640,16 @@ def tab_note(final, store, now):
             rep = dict(final, claude_note={"sections": sections, "candidates": cands, "saved_at": str(rpt.now_jst())})
             stmod.save_report(store, week, "最終", final["generated_at"], rep)
             pipeline.sync_week_row(store, rep, now)
-            st.session_state["pending"] = ("ok", "Claudeの補足を取り込みました" + ("（期限後）" if stmod.note_late(rep) else ""))
+            got = prompt.parse_forecast(sections)
+            msg = "Claudeの補足を取り込みました" + ("（期限後）" if stmod.note_late(rep) else "")
+            values = {a: {"claude_label": v[0], "claude_reason": v[1], "claude_at": str(now)[:19]} for a, v in got.items()}
+            if not rpt.three_open(week, now):
+                msg += "。締切後のため、Claudeの予想は記録しません"
+            else:
+                rpt.save_three(store, rep, now, values)
+                if len(got) < 2:
+                    msg += "。Claudeの来週の予想は、読めない分があります（予想なし）"
+            st.session_state["pending"] = ("ok", msg)
         st.rerun()
 
 
@@ -719,12 +836,15 @@ def main():
         if cur["mode"] == "最終" and not cur.get("claude_note"):
             due = cur.get("note_due") or rpt.note_due_for(cur["report_date"])
             if str(now)[:19] <= due[:19]:
-                st.warning("補足の期限：%s（日）24:00　（過ぎても取り込めます）" % fmt.md(due[:10]))
+                st.warning("補足の期限：%s　（過ぎても取り込めます）" % fmt.due_text(due))
             else:
                 st.error("補足の期限を過ぎています（取り込むと「期限後に取り込み」と表示されます）")
         if cur.get("problems"):
             st.caption("取得できなかった項目：" + " / ".join(cur["problems"])[:200])
-    tabs = st.tabs(["今週", "見通し", "ニュース", "週の一覧", "答え合わせ", "補足", "実行"])
+    tabs = st.tabs(list(PAGES))
+    for name, tab in zip(PAGES, tabs):
+        with tab:
+            toc(name)
     with tabs[0]:
         if cur:
             tab_week(cur)
@@ -733,6 +853,8 @@ def main():
     with tabs[1]:
         if cur:
             tab_outlook(cur, final)
+            if final:
+                three_input(final, store, now)
         else:
             st.write("―")
     with tabs[2]:
@@ -744,6 +866,7 @@ def main():
         tab_weeks(store, finals, week_rows, now)
     with tabs[4]:
         tab_answers(final)
+        three_results(store)
     with tabs[5]:
         tab_note(final, store, now)
     with tabs[6]:

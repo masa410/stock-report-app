@@ -50,14 +50,36 @@ class TestAppStates(unittest.TestCase):
         self.assertEqual(len(at.exception), 0, [e.value for e in at.exception])
         t = texts(at)
         self.assertIn("最終・補足待ち", t)
-        self.assertIn("補足の期限：11月29日", t)
+        self.assertIn("補足の期限：11月30日（月）9:00", t)
 
     def test_after_deadline(self):
-        at = run("wait", "2026-11-30 08:00:00")
+        at = run("wait", "2026-11-30 10:00:00")
         self.assertEqual(len(at.exception), 0, [e.value for e in at.exception])
         t = texts(at)
         self.assertIn("補足待ち（期限後）", t)
         self.assertIn("期限を過ぎています", t)
+
+    def test_input_own_forecast(self):
+        at = run("wait", "2026-11-28 10:00:00")
+        t = texts(at)
+        self.assertIn("このページの内容", t)
+        self.assertIn("3者の来週の予想", t)
+        self.assertIn("Claude：**予想なし**", t)
+        at.button(key="save_mine").click().run()          # 選ばずに保存
+        self.assertEqual(len(at.exception), 0, [e.value for e in at.exception])
+        self.assertIn("両方を選んでください", texts(at))
+        for r in at.radio:
+            if r.label == "自分の予想":
+                r.set_value("上昇")
+        at.button(key="save_mine").click().run()
+        self.assertEqual(len(at.exception), 0, [e.value for e in at.exception])
+        self.assertIn("自分の予想を保存しました", texts(at))
+        self.assertIn("毎週の記録", texts(at))
+
+    def test_input_closed_after_deadline(self):
+        at = run("wait", "2026-11-30 10:00:00")
+        self.assertIn("この週の予想は変更できません", texts(at))
+        self.assertNotIn("save_mine", [b.key for b in at.button])
 
     def test_week_list_has_rows(self):
         at = run("prov", "2026-11-25 18:20:00")

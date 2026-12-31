@@ -6,6 +6,7 @@ import pandas as pd
 
 import analysis
 import config
+import store as stmod
 import fmt
 import news as newsmod
 import outlook
@@ -54,9 +55,9 @@ def run_label(now):
 
 
 def note_due_for(week):
-    """補足の期限（最終版の翌日の24:00）。例：土曜 11/28 の週 → 11/29 23:59:59。"""
+    """締切（最終版の2日後の9:00）。例：土曜 11/28 の週 → 月曜 11/30 09:00:00。"""
     d = dt.date.fromisoformat(str(week)[:10]) + dt.timedelta(days=config.NOTE_DUE_DAYS)
-    return "%s 23:59:59" % d
+    return "%s %s" % (d, config.NOTE_DUE_TIME)
 
 
 def _streak_text(series):
@@ -303,3 +304,57 @@ def price_row(market, as_of):
             _, v = analysis.asof(s, as_of)
             row[key] = round(v, 4) if v is not None else ""
     return row
+
+
+# ---------------- 3者（アプリ・Claude・自分）の来週の予想 ----------------
+def app_week_labels(final):
+    """最終版に出ている、アプリの来週の予想（上昇／横ばい／下落）。"""
+    out = {}
+    for asset, b in final.get("assets", {}).items():
+        for r in (b.get("outlook") or {}).get("rows", []):
+            if r["key"] == "1w":
+                out[asset] = short_label(r["judgment"])
+    return out
+
+
+def three_open(week, now):
+    """その週の予想を、まだ入力・変更できるか。"""
+    return str(now)[:19] <= note_due_for(week)
+
+
+def three_rows_for(store, week):
+    return {r["asset"]: r for r in store.read(config.SH_THREE) if str(r["week"])[:10] == str(week)[:10]}
+
+
+def save_three(store, final, now, values):
+    """values: {対象: {列: 値}}。締切後は保存せず False。アプリの予想は、保存した時点の値を控える。"""
+    week = final["report_date"]
+    if not three_open(week, now):
+        return False
+    app = app_week_labels(final)
+    have = three_rows_for(store, week)
+    for asset, v in values.items():
+        row = dict(have.get(asset) or {}, **v)
+        row.update({"key": "%s|%s" % (week, asset), "week": week, "asset": asset, "app_label": app.get(asset, "")})
+        stmod.upsert(store, config.SH_THREE, "key", row)
+    return True
+
+
+def three_table(three, forecasts):
+    """毎週の記録（新しい週が上）。週の表示は、結果が出る金曜日。actual が None は、結果が出る前。"""
+    actual = {(str(r["report_week"])[:10], r["asset"]): short_label(r["actual_label"]) for r in forecasts
+              if r.get("horizon") == "1w" and r.get("status") == "確認済み" and is_shown(r)}
+    out = []
+    order = list(config.ASSETS)
+    for r in sorted(three, key=lambda x: (str(x["week"]), -order.index(x["asset"])), reverse=True):
+        week = str(r["week"])[:10]
+        out.append({"week": str(dt.date.fromisoformat(week) + dt.timedelta(days=6)), "asset": r["asset"],
+                    "actual": actual.get((week, r["asset"])), "app": r.get("app_label", ""),
+                    "claude": r.get("claude_label", ""), "mine": r.get("my_label", ""), "memo": r.get("my_memo", "")})
+    return out
+
+
+def three_scores(table):
+    """結果が出て、3者の予想がそろった行だけで数える。戻り値: (件数, アプリ, Claude, 自分)。"""
+    rows = [r for r in table if r["actual"] and r["app"] and r["claude"] and r["mine"]]
+    return (len(rows),) + tuple(sum(r[k] == r["actual"] for r in rows) for k in ("app", "claude", "mine"))

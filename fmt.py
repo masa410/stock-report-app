@@ -99,3 +99,11 @@ def week_unpublished(report, asset):
     """今週の値が、1日分も公表されていないとき True。"""
     values = (report.get("daily") or {}).get(asset) or []
     return bool(values) and all(v is None for v in values)
+
+
+def due_text(due):
+    """締切の表示。例：1月4日（月）9:00。以前の形（23:59:59）は「24:00」と書く。"""
+    due = str(due)
+    d = dt.date.fromisoformat(due[:10])
+    clock = "24:00" if due[11:19] == "23:59:59" else "%d:%s" % (int(due[11:13]), due[14:16])
+    return "%s（%s）%s" % (md(due[:10]), "月火水木金土日"[d.weekday()], clock)

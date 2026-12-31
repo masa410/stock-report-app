@@ -33,6 +33,9 @@ COLUMNS = {
     config.SH_MEMO: [("week", "週(土曜)"), ("memo", "メモ"), ("updated_at", "更新日時")],
     config.SH_NOTIFY: [("at", "日時"), ("kind", "種類"), ("target", "対象"), ("content", "内容"), ("to", "宛先"),
                        ("result", "結果"), ("key", "識別キー")],
+    config.SH_THREE: [("key", "識別キー"), ("week", "週(土曜)"), ("asset", "対象"), ("app_label", "アプリ"),
+                      ("claude_label", "Claude"), ("claude_reason", "Claudeの理由"), ("claude_at", "Claudeの保存日時"),
+                      ("my_label", "自分"), ("my_memo", "自分のメモ"), ("my_at", "自分の保存日時")],
 }
 
 

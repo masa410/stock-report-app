@@ -37,7 +37,7 @@ class TestWeekRules(unittest.TestCase):
         self.assertEqual(rpt.run_kind(dt.datetime(2026, 11, 29, 7, 13)), "取得のみ")     # 日曜
 
     def test_note_due_and_late(self):
-        self.assertEqual(rpt.note_due_for("2026-11-28"), "2026-11-29 23:59:59")
+        self.assertEqual(rpt.note_due_for("2026-11-28"), "2026-11-30 09:00:00")
         rep = {"mode": "最終", "note_due": "2026-11-29 23:59:59"}
         self.assertEqual(st.report_status(rep, "2026-11-28 12:00:00"), "最終・補足待ち")
         self.assertEqual(st.report_status(rep, "2026-11-30 08:00:00"), "補足待ち（期限後）")
@@ -236,7 +236,7 @@ class TestWeeksAndResults(unittest.TestCase):
         self.assertIn(rows["2026-11-14"]["result"], ("当たり", "外れ"))      # 1週後に、答え合わせが入る
         self.assertEqual(rows["2026-11-21"]["result"], "")
         self.assertEqual(rows["2026-11-21"]["note_state"], "待ち")
-        self.assertEqual(rep2["note_due"], "2026-11-22 23:59:59")
+        self.assertEqual(rep2["note_due"], "2026-11-23 09:00:00")
         # 補足を取り込む → 完成。週一覧も更新
         rep2 = dict(rep2, claude_note={"sections": {"a": "b"}, "candidates": [], "saved_at": "2026-11-22 20:00:00"})
         st.save_report(s, "2026-11-21", "最終", rep2["generated_at"], rep2)
@@ -261,7 +261,7 @@ class TestWeeksAndResults(unittest.TestCase):
         pipeline.run_report(s, synth_market(end="2026-12-25"), dt.date(2026, 12, 26), ITEMS)
         pipeline.run_report(s, synth_market(end="2027-01-01"), dt.date(2027, 1, 2), ITEMS)
         self.assertEqual([r["week"] for r in s.read(config.SH_WEEKS)], ["2026-12-26", "2027-01-02"])
-        self.assertEqual(rpt.note_due_for("2027-01-02"), "2027-01-03 23:59:59")
+        self.assertEqual(rpt.note_due_for("2027-01-02"), "2027-01-04 09:00:00")
 
 
 class TestNotify(unittest.TestCase):
