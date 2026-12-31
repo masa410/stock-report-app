@@ -107,7 +107,7 @@ class TestOutlook(unittest.TestCase):
     def test_analog_and_backtest(self):
         m = synth_market()
         o = outlook.build_outlook("orukan", m["orukan"], m, 0.0)
-        self.assertEqual([r["key"] for r in o["rows"]], ["1w", "1m", "6m", "3y"])
+        self.assertEqual([r["key"] for r in o["rows"]], ["1w", "1m", "6m", "1y", "3y"])
         self.assertTrue(all(r["analog"] for r in o["rows"]))
         bt = outlook.backtest("gold", m["gold"], m)
         self.assertIn("1m", bt)
@@ -191,13 +191,13 @@ class TestStoreAndPipeline(unittest.TestCase):
         self.assertEqual(rep["mode"], "最終")
         self.assertEqual(rep["report_date"], "2026-11-21")
         fr = [r for r in s.read(config.SH_FORECAST) if rpt.is_shown(r)]         # 並行記録（2.0）は別に数える
-        self.assertEqual(len(fr), 4 + 5)
+        self.assertEqual(len(fr), 5 + 6)
         self.assertEqual(fr[0]["status"], "未確認")
         # 同じ週をやり直すと、前の予想は「差し替え」になる
         pipeline.run_report(s, m, dt.date(2026, 11, 22), [])
         fr = [r for r in s.read(config.SH_FORECAST) if rpt.is_shown(r)]
-        self.assertEqual(sum(1 for r in fr if r["status"] == "差し替え"), 9)
-        self.assertEqual(sum(1 for r in fr if r["status"] == "未確認"), 9)
+        self.assertEqual(sum(1 for r in fr if r["status"] == "差し替え"), 11)
+        self.assertEqual(sum(1 for r in fr if r["status"] == "未確認"), 11)
         self.assertEqual(len(s.read(config.SH_PRICE)), 1)
 
     def test_provisional_has_no_outlook(self):

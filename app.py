@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "4.9"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "5.0"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -284,7 +284,7 @@ def tab_outlook(cur, final):
             st.write("過去の同じ局面：" + fmt.analog_text(r["analog"]))
             if r["analog"]:
                 st.write("80%が収まる幅：" + fmt.range_text(r["analog"]))
-                if r["key"] in ("3y", "5y"):
+                if r["key"] in ("1y", "3y", "5y"):
                     st.caption("日付が重なる件が多く、参考程度です。")
 
 
@@ -341,18 +341,23 @@ def tab_weeks(store, finals, week_rows, now):
         st.info("まだ、最終版が１つもありません。土曜 9:23 に、最初の最終版ができます。")
         return
     rows = sorted(rows, key=lambda r: r["week"], reverse=True)
+    forecasts = store.read(config.SH_FORECAST)
     st.markdown("**週の一覧**（行をタップすると、その週の最終版が開きます）")
-    st.caption("週の★＝最高値を更新した週　／　予想：来週の見通しが当たったか　／　補足：Claudeの補足の状態（済み・期限後・待ち・なし）")
+    st.caption("株＝オルカン、金＝ゴールド　／　予想：その週がどうなるかを、前の週の最終版で出したもの　／　実際：その週の値動き　／　当否：○当たり・×外れ　／　★：最高値の週")
+    ahead = [r for r in forecasts if str(r.get("report_week"))[:10] == str(rows[0]["week"])[:10]
+             and r.get("horizon") == "1w" and rpt.is_shown(r) and r.get("status") == "未確認"]
+    if ahead:
+        parts = ["%s：**%s**" % ({"orukan": "オルカン", "gold": "ゴールド"}[r["asset"]], rpt.short_label(r["judgment"]))
+                 for r in sorted(ahead, key=lambda r: r["asset"] != "orukan")]
+        st.markdown("これから（%s まで）の予想　%s" % (fmt.md(ahead[0]["target"]), "　".join(parts)))
 
-    def f(x):
-        try:
-            return ("%+.1f%%" % float(x)).replace("-", "−")
-        except (TypeError, ValueError):
-            return "―"
-
-    df = pd.DataFrame({"週": [fmt.md(r["week"]).replace("月", "/").replace("日", "") + ("★" if r["high"] not in ("", "なし") else "") for r in rows],
-                       "オルカン": [f(r["orukan_ret"]) for r in rows], "ゴールド": [f(r["gold_ret"]) for r in rows],
-                       "予想": [r["result"] or "確認待ち" for r in rows], "補足": [week_note_label(r, now) for r in rows]})
+    table = rpt.week_table(rows, forecasts)
+    high = {r["week"]: r["high"] not in ("", "なし") for r in rows}
+    note = {r["week"]: week_note_label(r, now) for r in rows}
+    df = pd.DataFrame({"週": [fmt.md(t["week"]).replace("月", "/").replace("日", "") + ("★" if high[t["week"]] else "") for t in table],
+                       "銘柄": [{"orukan": "株", "gold": "金"}[t["asset"]] for t in table],
+                       "予想": [t["forecast"] for t in table], "実際": [t["actual"] for t in table],
+                       "当否": [t["hit"] for t in table], "補足": [note[t["week"]] for t in table]})
     sel = st.dataframe(df, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", key="weeklist")
     picked = sel.selection.rows if hasattr(sel, "selection") else []
 
@@ -367,13 +372,13 @@ def tab_weeks(store, finals, week_rows, now):
                           index=[fmt.md(d) for d in ch["dates"][-k:]]), 220)
         st.caption("%sの推移（最初の週を100とした指数）。毎週の金曜の終値から作っています。" % span)
     if picked:
-        week = rows[picked[0]]["week"]
+        week = table[picked[0]]["week"]
         rep = next((r for w, m, g, r in finals if w == week), None)
         st.markdown("---")
         if rep is None:
             st.info("この週のレポートが見つかりません。")
         else:
-            week_detail(store, rep, rows[picked[0]], now)
+            week_detail(store, rep, next(r for r in rows if r["week"] == week), now)
     else:
         st.caption("↑ 一覧の行をタップすると、その週の中身（①まとめ〜⑦Word）が、ここに開きます。")
 

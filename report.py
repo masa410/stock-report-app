@@ -157,6 +157,35 @@ def compare_versions(rows):
             for (a, h), d in sorted(out.items(), key=lambda kv: (kv[0][0] != "orukan", order.index(kv[0][1])))]
 
 
+def short_label(label):
+    """上昇優勢 → 上昇（表の幅を節約する）。"""
+    return str(label).replace("優勢", "")
+
+
+def week_table(week_rows, forecasts):
+    """週の一覧の表。1週につきオルカンとゴールドの2行。
+    予想は「その週」について前の週の最終版が出したもの。実際は、その週に起きたこと。"""
+    made = {(str(r["report_week"])[:10], r["asset"]): r for r in forecasts
+            if r.get("horizon") == "1w" and is_shown(r) and r.get("status") != "差し替え"}
+    out = []
+    for row in week_rows:
+        prev = str(dt.date.fromisoformat(str(row["week"])[:10]) - dt.timedelta(days=7))
+        for asset in ("orukan", "gold"):
+            f = made.get((prev, asset))
+            done = bool(f) and f.get("status") == "確認済み"
+            try:
+                ret = float(f["actual_return"]) * 100 if done else float(row[asset + "_ret"])
+            except (TypeError, ValueError):
+                ret = None
+            actual = "―" if ret is None else ("%+.1f%%" % ret).replace("-", "−")
+            if done:
+                actual = "%s %s" % (short_label(f["actual_label"]), actual)
+            out.append({"week": row["week"], "asset": asset,
+                        "forecast": short_label(f["judgment"]) if f else "予想なし", "actual": actual,
+                        "hit": ("○" if f["hit"] == "当たり" else "×") if done else ("待ち" if f else "―")})
+    return out
+
+
 def add_months(day, months):
     y, m = divmod(day.month - 1 + months, 12)
     return dt.date(day.year + y, m + 1, min(day.day, 28))
