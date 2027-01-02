@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "5.2"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "5.3"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -343,7 +343,7 @@ def three_input(final, store, now):
             st.markdown(note["sections"]["来週の予定と注目点"])
     saved = have.get("orukan", {})
     if is_open:
-        memo = st.text_input("理由のメモ（任意）", value=saved.get("my_memo", ""), key="memo_" + week)
+        memo = st.text_input("理由のメモ（任意）", value=saved.get("my_memo", ""), key="mine_memo_" + week)
         if saved.get("my_at"):
             st.caption("保存済み：%s" % saved["my_at"][5:16].replace("-", "/"))
         if st.button("自分の予想を保存", type="primary", key="save_mine"):

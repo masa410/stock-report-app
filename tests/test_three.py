@@ -1,4 +1,7 @@
 """3者（アプリ・Claude・自分）の来週の予想。ダミーの値だけを使う。"""
+from unittest import mock
+import streamlit
+from streamlit.testing.v1 import AppTest
 import datetime as dt
 import os
 import sys
@@ -63,6 +66,37 @@ class TestThree(unittest.TestCase):
                          [("orukan", "2027-01-08", "上昇"), ("gold", "2027-01-08", "下落")])
         self.assertEqual(rpt.three_scores(table), (1, 1, 0, 1))       # 金はClaudeが無いので数えない
         self.assertEqual(rpt.three_scores(rpt.three_table(three, [fc("orukan", "", "未確認")])), (0, 0, 0, 0))
+
+# 週の一覧で行をタップした状態を作る（AppTest は表の行を選べないため、戻り値を差し替える）
+_PICK = """
+import runpy, streamlit as st
+_df = st.dataframe
+def df(*a, **k):
+    r = _df(*a, **k)
+    if k.get("key") == "weeklist":
+        class S: pass
+        o = S(); o.selection = S(); o.selection.rows = [0]
+        return o
+    return r
+st.dataframe = df
+try:
+    runpy.run_path(%s, run_name="__main__")
+finally:
+    st.dataframe = _df
+"""
+
+
+class TestPickedWeek(unittest.TestCase):
+    def test_latest_week_detail_does_not_collide_with_input(self):
+        # 一番新しい週のまとめ（⑥自分のメモ）と、見通しの入力欄が、同じ画面に同時に出る
+        app = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app.py")
+        env = {"STOCK_APP_MEMORY": "demo", "STOCK_APP_STAGE": "wait", "STOCK_APP_NOW": "2026-11-28 10:00:00"}
+        with mock.patch.dict(os.environ, env):
+            streamlit.cache_resource.clear()
+            at = AppTest.from_string(_PICK % ascii(app), default_timeout=300)
+            at.run()
+        self.assertEqual([e.value for e in at.exception], [])
+        self.assertTrue(any(str(b.key).startswith("memosave_") for b in at.button), "週のまとめが開いていない")
 
 
 if __name__ == "__main__":
