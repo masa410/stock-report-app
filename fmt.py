@@ -34,11 +34,19 @@ def day(d, year=False):
     return "%d/%s" % (d.year, s) if year else s
 
 
-def forecast_period(base_iso, as_of_iso, cal_days):
+def week_end(report_date):
+    """来週の予想の判定日：最終版の週（土曜）の、次の金曜。休みで基準日が前にずれても、変わらない。"""
+    d = dt.date.fromisoformat(str(report_date)[:10])
+    return d + dt.timedelta(days=(4 - d.weekday()) % 7 or 7)
+
+
+def forecast_period(base_iso, as_of_iso, cal_days, report_date=None):
     """予想の期間（いつの値から、いつまで）。戻り値: (基準日の表示, 目標日の表示)。
     base_iso はその銘柄の値の日付（休場だと as_of より前になる）。目標日は as_of から数える。"""
     base = dt.date.fromisoformat(str(base_iso)[:10])
     target = dt.date.fromisoformat(str(as_of_iso)[:10]) + dt.timedelta(days=cal_days)
+    if cal_days == 7 and report_date:
+        target = week_end(report_date)
     year = cal_days > 31 and base.year != target.year
     return day(base, year), day(target, year)
 

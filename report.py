@@ -120,7 +120,7 @@ def forecast_rows_from(report_week, as_of, assets_out, prices):
     for asset, block in assets_out.items():
         base = prices[asset]
         for r in block["outlook"]["rows"]:
-            target = as_of + dt.timedelta(days=r["cal"])
+            target = fmt.week_end(report_week) if r["key"] == "1w" else as_of + dt.timedelta(days=r["cal"])
             rows.append({"report_week": str(report_week), "asset": asset, "horizon": r["key"], "issued": str(as_of)[:10],
                          "target": str(target)[:10], "judgment": r["judgment"], "p_up": r["probs"][0], "p_flat": r["probs"][1],
                          "p_down": r["probs"][2], "base_price": base, "band": r["band"], "status": "未確認",

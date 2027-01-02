@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "5.3"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "5.4"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -274,7 +274,7 @@ def tab_outlook(cur, final):
         st.write("合計：%+.1f点" % o["total_score"])
     for r in o["rows"]:
         top = max(r["probs"])
-        start, end = fmt.forecast_period(report["assets"][asset]["summary"]["date"], report["as_of"], r["cal"])
+        start, end = fmt.forecast_period(report["assets"][asset]["summary"]["date"], report["as_of"], r["cal"], report["report_date"])
         with st.expander("%s　%s → %s　%s %d%%" % (r["label"], start, end, r["judgment"], top), expanded=(r["key"] == "1w")):
             st.caption("%s の値と比べて、%s にどうなるかの予想です（その日が休みなら、直前の値で判定します）。" % (start, end))
             st.markdown("**ルール判定（目安の確率）**")
@@ -315,7 +315,7 @@ def three_input(final, store, now):
     app = rpt.app_week_labels(final)
     have = rpt.three_rows_for(store, week)
     note = final.get("claude_note")
-    start, end = fmt.forecast_period(final["assets"]["orukan"]["summary"]["date"], final["as_of"], 7)
+    start, end = fmt.forecast_period(final["assets"]["orukan"]["summary"]["date"], final["as_of"], 7, final["report_date"])
     st.divider()
     st.markdown("**3者の来週の予想**　%s → %s　横ばい＝±1%%以内" % (start, end))
     if is_open:

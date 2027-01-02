@@ -82,7 +82,7 @@ def build_prompt(report):
             for day in sorted(days):
                 top = sorted(days[day], key=lambda c: -c["n_sources"])[:3]
                 lines.append("  - %s: %s" % (fmt.md(day), " ／ ".join(c["title"][:40] for c in top)))
-    start, end = fmt.forecast_period(o["summary"].get("date") or report["as_of"], report["as_of"], 7)
+    start, end = fmt.forecast_period(o["summary"].get("date") or report["as_of"], report["as_of"], 7, report["report_date"])
     lines.append("■ 来週の予想の条件: %s の値と比べて、%s にどうなるか。±1%%以内は「横ばい」とする。" % (start, end))
     lines += ["", FORMAT]
     return "\n".join(lines)
