@@ -12,7 +12,7 @@ import streamlit.components.v1 as components
 
 import config
 
-EXPECTED_VERSION = "5.1"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
+EXPECTED_VERSION = "5.2"          # config.py の APP_VERSION と同じ値にする（変更のたびに、両方を上げる）
 if getattr(config, "APP_VERSION", None) != EXPECTED_VERSION:
     # サーバーに、前の版の部品がメモリに残っていると、新しい画面と食い違ってエラーになる。読み込み直して防ぐ
     import importlib
@@ -632,9 +632,11 @@ def tab_note(final, store, now):
     pasted = st.text_area("貼り付け欄（Claudeの回答）", key="paste_area", height=120, label_visibility="collapsed",
                           placeholder="ここにClaudeの回答が入ります")
     st.caption("依頼文には、その週の日々の動きと、日ごとのニュースの流れが入ります。回答は黒い枠で返るので、枠の右上の「コピー」で写してください。")
-    if st.button("③ 取り込む", key="import", type="primary") and pasted.strip():
+    if st.button("③ 取り込む", key="import", type="primary"):
         sections, cands = prompt.parse_note(pasted)
-        if not sections:
+        if not pasted.strip():
+            st.session_state["pending"] = ("ng", "貼り付け欄の内容が、アプリに届いていません。欄の中を一度タップしてから、もう一度「③ 取り込む」を押してください")
+        elif not sections:
             st.session_state["pending"] = ("ng", "見出し（「今週の動きの要因」など）が見つかりません。回答の枠の右上の「コピー」で写して、貼り直してください")
         else:
             rep = dict(final, claude_note={"sections": sections, "candidates": cands, "saved_at": str(rpt.now_jst())})
@@ -685,6 +687,8 @@ document.getElementById('p').onclick = async () => {
     if (!ta) { say('貼り付け欄が見つかりません'); return; }
     const set = Object.getOwnPropertyDescriptor(window.parent.HTMLTextAreaElement.prototype, 'value').set;
     set.call(ta, t); ta.dispatchEvent(new Event('input', {bubbles: true}));
+    await new Promise(r => setTimeout(r, 300));
+    ta.dispatchEvent(new window.parent.FocusEvent('focusout', {bubbles: true}));
     say('貼り付けました。下の「取り込む」を押してください');
   } catch(e){ say('自動の貼り付けが許可されませんでした。貼り付け欄を長押しして貼り付けてください'); }
 };

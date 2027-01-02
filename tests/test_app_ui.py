@@ -59,6 +59,12 @@ class TestAppStates(unittest.TestCase):
         self.assertIn("補足待ち（期限後）", t)
         self.assertIn("期限を過ぎています", t)
 
+    def test_import_empty_says_so(self):
+        at = run("wait", "2026-11-28 10:00:00")
+        at.button(key="import").click().run()
+        self.assertEqual(len(at.exception), 0, [e.value for e in at.exception])
+        self.assertIn("アプリに届いていません", texts(at))
+
     def test_input_own_forecast(self):
         at = run("wait", "2026-11-28 10:00:00")
         t = texts(at)
