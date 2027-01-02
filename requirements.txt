@@ -6,4 +6,4 @@ pycryptodome
 python-docx
 matplotlib
 
-# 2027-01-02 再起動用の印（この行を変えると、Streamlit Cloudが部品を入れ直して、アプリを再起動する）
+# 2027-01-02(2) 再起動用の印（この行を変えると、Streamlit Cloudが部品を入れ直して、アプリを再起動する）
